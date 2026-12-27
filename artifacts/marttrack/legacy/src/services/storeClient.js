@@ -6,7 +6,9 @@ import {
 const parseJsonResponse = async response => {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body?.error || `Store request failed (${response.status})`);
+    const error = new Error(body?.error || `Store request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
   return body;
 };

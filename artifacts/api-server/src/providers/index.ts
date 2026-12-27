@@ -2,11 +2,13 @@ import type { BriefingProvider } from "./types";
 import { anthropicProvider } from "./anthropic";
 import { geminiProvider } from "./gemini";
 import { openaiProvider } from "./openai";
+import { openRouterProvider } from "./openrouter";
 
 const PROVIDERS: Record<string, BriefingProvider> = {
   anthropic: anthropicProvider,
   gemini: geminiProvider,
   openai: openaiProvider,
+  openrouter: openRouterProvider,
 };
 
 export function getProvider(name: string): BriefingProvider {

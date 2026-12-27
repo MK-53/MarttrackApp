@@ -53,9 +53,8 @@ export default function BottomNav({ activeScreen, onNavigate }) {
         return (
           <TouchableOpacity
             key={item.id}
+            testID={`nav-${item.id}`}
             onPress={() => onNavigate(item.id)}
-            disabled={networkDisabled}
-            accessibilityState={{ disabled: networkDisabled }}
             style={[
               styles.iconBtn,
               isActive && { backgroundColor: `${colors.primary}22` },
@@ -63,8 +62,8 @@ export default function BottomNav({ activeScreen, onNavigate }) {
             ]}
             activeOpacity={0.8}
           >
-            <Text style={[styles.icon, { color: isActive ? colors.textHeader : colors.textMuted }]}>{item.icon}</Text>
-            <Text style={[styles.label, { color: isActive ? colors.primary : colors.textMuted }]}>{item.label}</Text>
+            <Text style={[styles.icon, { color: networkDisabled ? colors.danger : (isActive ? colors.textHeader : colors.textMuted) }]}>{item.icon}</Text>
+            <Text style={[styles.label, { color: networkDisabled ? colors.danger : (isActive ? colors.primary : colors.textMuted) }]}>{item.label}{networkDisabled ? " (offline)" : ""}</Text>
           </TouchableOpacity>
         );
       })}

@@ -7,7 +7,6 @@ import { getStoreAccessToken } from "../services/stores";
 import ScreenHeader from "../components/ScreenHeader";
 import Card from "../components/Card";
 import Button from "../components/Button";
-
 export default function ShowStoreQrScreen({ onNavigate }) {
   const { activeStore, colors } = useMartTrack();
   const [payload, setPayload] = useState(null);
@@ -20,13 +19,24 @@ export default function ShowStoreQrScreen({ onNavigate }) {
     setLoading(true);
     setError("");
     try {
-      const accessToken = await getStoreAccessToken(activeStore.id);
+      const currentStore = activeStore;
+
+      if (!currentStore.serverUrl) {
+        setError(
+          "This store is saved on-device only. To share a QR invite, start the MartTrack PC server and add the store there first."
+        );
+        return;
+      }
+
+      const accessToken = await getStoreAccessToken(currentStore.id);
       if (!accessToken) throw new Error("Owner access token is missing on this device");
-      const result = await createJoinToken(activeStore, accessToken);
+      const result = await createJoinToken(currentStore, accessToken);
       setPayload(result.payload);
       setExpiresAt(result.expiresAt);
-    } catch (refreshError) {
-      setError(refreshError instanceof Error ? refreshError.message : "Could not create a worker invitation.");
+    } catch {
+      setError(
+        "Cannot reach the store server. Make sure the PC is running and on the same network, then tap Refresh."
+      );
     } finally {
       setLoading(false);
     }
@@ -42,7 +52,7 @@ export default function ShowStoreQrScreen({ onNavigate }) {
       <Card style={styles.card}>
         <Text style={[styles.storeName, { color: colors.textHeader }]}>{activeStore?.name}</Text>
         <Text style={[styles.copy, { color: colors.textBody }]}>
-          Ask the worker to scan this code. It expires in 10 minutes and can be used once.
+          Ask the worker to scan this code while connected to your Mobile Hotspot or Wi-Fi network.
         </Text>
         {payload ? (
           <View style={styles.qrFrame}>

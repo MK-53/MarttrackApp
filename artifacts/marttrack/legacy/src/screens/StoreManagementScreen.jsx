@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View, StyleSheet, Alert } from "react-native";
 import { COLORS } from "../constants/colors";
 import { useMartTrack } from "../state/MartTrackContext";
-import { removeStore } from "../services/stores";
+import { removeStore, setStoreAccessToken, addRemoteStore } from "../services/stores";
+import { createJoinToken } from "../services/storeClient";
 import Card from "../components/Card";
 import Button from "../components/Button";
 import ScreenHeader from "../components/ScreenHeader";
+import * as Crypto from "expo-crypto";
 
 export default function StoreManagementScreen({ onNavigate }) {
   const {
@@ -60,13 +62,13 @@ export default function StoreManagementScreen({ onNavigate }) {
     onNavigate("store-team");
   };
 
-  const isRemoteOwner = activeStore?.location !== "device" && isOwner;
+  const showOwnerActions = isOwner;
 
   return (
     <ScrollView contentContainerStyle={styles.screenPad}>
       <ScreenHeader title="My Stores" onBack={() => onNavigate("summary")} />
       <Text style={[styles.intro, { color: colors.textBody }]}>
-        Keep each shop separate, and switch to the store you are working in.
+        Keep each shop separate, and switch to the store you are working in. Share your store via QR code or mobile hotspot.
       </Text>
       {stores.map(store => {
         const isCurrent = store.id === activeStore?.id;
@@ -76,7 +78,7 @@ export default function StoreManagementScreen({ onNavigate }) {
               <View style={styles.copy}>
                 <Text style={[styles.storeName, { color: colors.textHeader }]}>{store.name}</Text>
                 <Text style={[styles.storeMeta, { color: colors.textBody }]}>
-                  {store.location === "device" ? "On this phone" : "PC host"} · {store.role === "owner" ? "Owner" : "Seller"}
+                  {store.location === "device" ? "On this phone (Local)" : `Host: ${store.serverUrl || "PC"}`} · {store.role === "owner" ? "Owner" : "Seller"}
                 </Text>
               </View>
               <View style={[styles.rolePill, { backgroundColor: store.role === "owner" ? `${COLORS.primary}26` : `${COLORS.secondary}26` }]}>
@@ -100,7 +102,7 @@ export default function StoreManagementScreen({ onNavigate }) {
                   </Text>
                 </TouchableOpacity>
               )}
-              {store.location !== "device" && store.role === "owner" && (
+              {store.role === "owner" && (
                 <TouchableOpacity onPress={() => openTeam(store)} style={styles.textButton}>
                   <Text style={[styles.textButtonLabel, { color: colors.primary }]}>Manage team</Text>
                 </TouchableOpacity>
@@ -117,17 +119,19 @@ export default function StoreManagementScreen({ onNavigate }) {
 
       <Button title="Create a store" onPress={() => onNavigate("create-store")} style={styles.action} />
       <Button title="Join a store by QR" onPress={() => onNavigate("scan-store")} color={COLORS.secondary} style={styles.action} textStyle={{ color: colors.background }} />
-      {isRemoteOwner && (
+
+      {showOwnerActions && (
         <>
-          <Button title="Show worker QR code" onPress={() => onNavigate("show-store-qr")} color={COLORS.textBody} style={styles.action} />
-          <Button title="Manage team" onPress={() => onNavigate("store-team")} color={COLORS.textBody} style={styles.action} />
+          <Button title="Show worker QR code" onPress={() => onNavigate("show-store-qr")} color={colors.textBody} style={styles.action} />
+          <Button title="Manage team" onPress={() => onNavigate("store-team")} color={colors.textBody} style={styles.action} />
+          <View style={[styles.infoCard, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
+            <Text style={[styles.infoText, { color: colors.textBody }]}>
+              To host from a PC, create a PC-hosted store from the Create a store screen and run the API server on your computer.
+            </Text>
+          </View>
         </>
       )}
-      <View style={styles.note}>
-        <Text style={[styles.noteText, { color: colors.textMuted }]}>
-          Phone-based Wi-Fi hosting is not enabled yet. Create a private phone store or connect to a PC host.
-        </Text>
-      </View>
+
     </ScrollView>
   );
 }
@@ -149,6 +153,6 @@ const styles = StyleSheet.create({
   textButton: { paddingVertical: 7, paddingHorizontal: 6 },
   textButtonLabel: { fontSize: 12, fontWeight: "700" },
   action: { marginTop: 10 },
-  note: { paddingHorizontal: 5, paddingTop: 14 },
-  noteText: { fontSize: 12, lineHeight: 18 },
+  infoCard: { marginTop: 14, borderWidth: 1, borderRadius: 10, padding: 14 },
+  infoText: { fontSize: 13, lineHeight: 19 },
 });

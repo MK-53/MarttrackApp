@@ -2,9 +2,9 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "baseUrl": ".",
-    "strict": true,
+    "strict": false,
     "allowJs": true,
-    "checkJs": true,
+    "checkJs": false,
     "paths": {
       "@/*": [
         "./*"

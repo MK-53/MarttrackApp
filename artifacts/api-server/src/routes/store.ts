@@ -1,15 +1,14 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, and, count } from "drizzle-orm";
-import { db, storesTable, storeMembersTable } from "@workspace/db";
+import { eq, and, count, lt } from "drizzle-orm";
+import { db, storesTable, storeMembersTable, joinTokensTable } from "@workspace/db";
 import { defaultState } from "../../../marttrack/legacy/src/state/martTrackReducer.js";
 import { createStoreHost, type StoreHost, type StoreRole } from "../../../marttrack/legacy/src/host/storeHost.js";
 
 const router: IRouter = Router();
 const scrypt = promisify(scryptCallback);
 const JOIN_TOKEN_TTL_MS = 10 * 60 * 1000;
-const joinTokens = new Map<string, { storeId: string; expiresAt: number; host: string; port: number }>();
 const hostCache = new Map<string, StoreHost>();
 const hostLoads = new Map<string, Promise<StoreHost | null>>();
 
@@ -72,7 +71,7 @@ const loadHost = async (storeId: string): Promise<StoreHost | null> => {
     const host = createStoreHost({
       initialState: store.state,
       initialVersion: store.version,
-      members: members.map(member => ({ id: member.id, role: member.role as StoreRole })),
+      members: members.map(member => ({ id: member.id, role: member.role as StoreRole, name: member.name })),
       persist: async (state, version) => {
         await db
           .update(storesTable)
@@ -182,19 +181,14 @@ router.post("/store/join-token", async (request, response) => {
 
   try {
     const now = Date.now();
-    for (const [tokenHash, entry] of joinTokens) {
-      if (entry.expiresAt <= now) joinTokens.delete(tokenHash);
-    }
+    await db.delete(joinTokensTable).where(lt(joinTokensTable.expiresAt, now));
     const token = randomBytes(24).toString("base64url");
-    joinTokens.set(hashToken(token), {
-      storeId: authorization.storeId,
-      expiresAt: now + JOIN_TOKEN_TTL_MS,
-      host,
-      port,
-    });
+    const tokenHash = hashToken(token);
+    const expiresAt = now + JOIN_TOKEN_TTL_MS;
+    await db.insert(joinTokensTable).values({ tokenHash, storeId: authorization.storeId, host, port, expiresAt });
     return response.json({
       payload: { host, port, store: authorization.storeId, token },
-      expiresAt: new Date(now + JOIN_TOKEN_TTL_MS).toISOString(),
+      expiresAt: new Date(expiresAt).toISOString(),
     });
   } catch (error) {
     return sendServerError(response, error);
@@ -210,13 +204,13 @@ router.post("/store/join", async (request, response) => {
   if (!isValidPin(pin)) return response.status(400).json({ error: "PIN must be 4 to 12 digits" });
 
   const tokenHash = hashToken(token);
-  const join = joinTokens.get(tokenHash);
-  if (!join || join.expiresAt <= Date.now()) {
-    joinTokens.delete(tokenHash);
+  const rows = await db.select().from(joinTokensTable).where(eq(joinTokensTable.tokenHash, tokenHash));
+  const join = rows[0];
+  if (!join || join.expiresAt < Date.now()) {
     return response.status(401).json({ error: "Join code is invalid or has expired" });
   }
-  // Consume before the first await so simultaneous scans cannot redeem it twice.
-  joinTokens.delete(tokenHash);
+  // Consume the token so simultaneous scans cannot redeem it twice.
+  await db.delete(joinTokensTable).where(eq(joinTokensTable.tokenHash, tokenHash));
 
   try {
     const [store] = await db
@@ -238,7 +232,7 @@ router.post("/store/join", async (request, response) => {
       pinHash: await hashPin(pin),
       tokenHash: hashToken(accessToken),
     });
-    host.addMember({ id: memberId, role: "seller" });
+    host.addMember({ id: memberId, role: "seller", name: name.trim() });
     return response.status(201).json({
       storeId: join.storeId,
       storeName: store.name,
@@ -288,7 +282,7 @@ router.post("/store/actions", async (request, response) => {
       type,
       payload: payload && typeof payload === "object" ? payload : {},
     });
-    return response.status(result.ok ? 200 : 403).json(result);
+    return response.status(result.ok ? 200 : (result.code === "FORBIDDEN" ? 403 : result.code === "SAVE_FAILED" ? 500 : 409)).json(result);
   } catch (error) {
     return sendServerError(response, error);
   }

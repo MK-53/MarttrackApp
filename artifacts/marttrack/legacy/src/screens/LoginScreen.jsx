@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   SafeAreaView, View, Text, TextInput, TouchableOpacity,
   StyleSheet, StatusBar, ActivityIndicator
@@ -9,6 +9,8 @@ import { hasPin, createPin, verifyPin } from "../services/auth";
 
 export default function LoginScreen({ onLogin }) {
   const { colors, theme } = useTheme();
+  const attemptCount = useRef(0);
+  const lockedUntil = useRef(0);
   const [mode, setMode] = useState("loading");
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -34,10 +36,27 @@ export default function LoginScreen({ onLogin }) {
   };
 
   const handleEnterPin = async () => {
+    if (Date.now() < lockedUntil.current) {
+      const remaining = Math.ceil((lockedUntil.current - Date.now()) / 1000);
+      setError(`Too many attempts. Try again in ${remaining} seconds.`);
+      return;
+    }
     if (pin.length < 4) { setError("Enter your PIN."); return; }
     const valid = await verifyPin(pin);
-    if (valid) { setError(""); onLogin(); }
-    else { setError("Incorrect PIN."); }
+    if (valid) {
+      attemptCount.current = 0;
+      setError("");
+      onLogin();
+    } else {
+      attemptCount.current += 1;
+      if (attemptCount.current >= 6) {
+        lockedUntil.current = Date.now() + 30_000;
+      }
+      if (attemptCount.current >= 3) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+      setError("Incorrect PIN.");
+    }
   };
 
   if (mode === "loading") {

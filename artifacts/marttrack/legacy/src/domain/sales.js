@@ -64,6 +64,8 @@ export const previewSale = (state, itemId, quantity, sellingPrice) => {
 
 export const recordSale = (state, payload) => {
   const { itemId, quantity, sellingPrice } = payload;
+  const actorId = payload.actorId ?? null;
+  const actorName = payload.actorName ?? null;
 
   if (!Number.isFinite(quantity) || quantity <= 0)
     throw new Error("Quantity must be a positive number");
@@ -114,6 +116,9 @@ export const recordSale = (state, payload) => {
       revenue: Number(revenue.toFixed(2)),
       cogs: Number(cost.toFixed(2)),
       timestamp: now(),
+      list_price: item.target_price_per_unit ?? null,
+      sold_by_id: actorId,
+      sold_by_name: actorName,
     });
 
     fifoAllocation.push({
@@ -130,8 +135,8 @@ export const recordSale = (state, payload) => {
 
   const auditEvent = createAuditEvent(
     state.counters, "ITEM", itemId, "SALE",
-    null, { quantity, sellingPrice, profit: Number(profitTotal.toFixed(2)) },
-    null, `Sold ${quantity} units @ ${sellingPrice.toFixed(2)}`
+    null, { quantity, sellingPrice, profit: Number(profitTotal.toFixed(2)), soldBy: actorName },
+    null, `Sold ${quantity} units @ ${sellingPrice.toFixed(2)}${actorName ? ` (sold by ${actorName})` : ""}`
   );
 
   return {

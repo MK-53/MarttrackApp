@@ -3,6 +3,7 @@ import { isWeightBasedUnit } from "../utils/validation.js";
 
 export const processReturn = (state, payload) => {
   const { saleId, returnQty, reason } = payload;
+  const actorName = payload.actorName ?? null;
 
   const sale = state.sales.find(s => s.id === saleId);
   if (!sale) throw new Error("Sale not found");
@@ -50,7 +51,7 @@ export const processReturn = (state, payload) => {
   const auditEvent = createAuditEvent(
     state.counters, "SALE", sale.id, "RETURN",
     sale, updatedSale,
-    reason, `Returned ${normalizedReturnQty} units for sale ${sale.id}. Reason: ${reason || "n/a"}`
+    reason, `Returned ${normalizedReturnQty} units for sale ${sale.id}. Reason: ${reason || "n/a"}${actorName ? `. Processed by ${actorName}` : ""}`
   );
 
   return {

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import { COLORS } from "../constants/colors";
 import { useMartTrack } from "../state/MartTrackContext";
@@ -12,7 +12,7 @@ import ScreenHeader from "../components/ScreenHeader";
 import { isWeightBasedUnit, validatePositive } from "../utils/validation";
 
 export default function SellScreen({ onNavigate }) {
-  const { state, dispatch, isOwner, isDispatching } = useMartTrack();
+  const { state, dispatch, isOwner } = useMartTrack();
   const [step, setStep] = useState("select");
   const [search, setSearch] = useState("");
   const [selectedItem, setSelectedItem] = useState(null);
@@ -21,7 +21,6 @@ export default function SellScreen({ onNavigate }) {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState(null);
-  const [pendingAction, setPendingAction] = useState(null);
 
   const itemsWithStock = useMemo(() => getItemsWithStock(state), [state]);
   const inStockItems = itemsWithStock.filter(i => i.totalStock > 0);
@@ -34,18 +33,6 @@ export default function SellScreen({ onNavigate }) {
     setStep("form");
     setSellPrice(String(item.target_price_per_unit));
   };
-
-  useEffect(() => {
-    if (!pendingAction || isDispatching) return;
-    setSaving(false);
-    if (state.lastActionError) {
-      Alert.alert("Error", state.lastActionError);
-    } else {
-      Alert.alert("Success", pendingAction.successMessage);
-      onNavigate("summary");
-    }
-    setPendingAction(null);
-  }, [pendingAction, state.lastActionError, isDispatching, onNavigate]);
 
   const handlePreview = () => {
     const newErrors = {};
@@ -82,7 +69,7 @@ export default function SellScreen({ onNavigate }) {
   const handleConfirmSale = async () => {
     if (saving) return;
     setSaving(true);
-    dispatch({
+    const result = await dispatch({
       type: "RECORD_SALE",
       payload: {
         itemId: selectedItem.id,
@@ -90,11 +77,12 @@ export default function SellScreen({ onNavigate }) {
         sellingPrice: Number(sellPrice),
       },
     });
-    setPendingAction({
-      successMessage: isOwner
-        ? `Sale recorded. Profit: $${preview.profit.toFixed(2)}`
-        : "Sale recorded.",
-    });
+    setSaving(false);
+    if (result.ok) {
+      onNavigate("summary");
+    } else {
+      Alert.alert("Sale failed", result.error ?? "Something went wrong. Please try again.");
+    }
   };
 
   if (step === "select") {

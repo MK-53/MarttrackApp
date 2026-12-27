@@ -17,7 +17,7 @@ export default function MoreScreen({ onNavigate }) {
     { label: "History",     icon: "\u2261", value: "history",    color: COLORS.primary,  desc: "View activity log" },
     { label: "Settings",    icon: "\u2699", value: "settings",   color: COLORS.textBody, desc: "Backup, export, security" },
     ] : []),
-    ...(isOwner && activeStore?.location !== "device"
+    ...(isOwner
       ? [{ label: "Manage Team", icon: "\u2637", value: "store-team", color: COLORS.secondary, desc: "Roles, worker access and invitations" }]
       : []),
   ];

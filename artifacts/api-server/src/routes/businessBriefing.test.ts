@@ -1,9 +1,23 @@
+/**
+ * Integration tests for POST /api/business-briefing.
+ *
+ * Run conditions:
+ *   - DATABASE_URL must be set to a reachable PostgreSQL instance.
+ *   - When DATABASE_URL is absent, all tests are skipped automatically.
+ *
+ * Usage:
+ *   DATABASE_URL=postgres://user:pass@localhost:5432/marttrack \
+ *     node --import tsx/esm --test src/routes/businessBriefing.test.ts
+ */
+
 import assert from "node:assert/strict";
 import { createServer, request as httpRequest } from "node:http";
 import test from "node:test";
-import { eq } from "drizzle-orm";
-import app from "../app";
-import { db, briefingsTable } from "@workspace/db";
+
+const DATABASE_URL = process.env["DATABASE_URL"];
+const SKIP_REASON = DATABASE_URL == null
+  ? "DATABASE_URL is not set — skipping integration tests (set it to run against a real Postgres instance)"
+  : false;
 
 const baseRequest = {
   provider: "openai",
@@ -15,7 +29,19 @@ const baseRequest = {
   supplierRecommendations: [],
 };
 
+type AppType = typeof import("../app").default;
+let _app: AppType | undefined;
+
+async function getApp(): Promise<AppType> {
+  if (!_app) {
+    const mod = await import("../app");
+    _app = mod.default;
+  }
+  return _app;
+}
+
 const listen = async () => {
+  const app = await getApp();
   const server = createServer(app);
   await new Promise<void>(resolve => server.listen(0, resolve));
   const address = server.address();
@@ -44,7 +70,7 @@ const postBriefing = (port: number, body: unknown) =>
     request.end(JSON.stringify(body));
   });
 
-test("returns INVALID_REQUEST for malformed briefing data", async () => {
+test("returns INVALID_REQUEST for malformed briefing data", { skip: SKIP_REASON }, async () => {
   const { server, port } = await listen();
   try {
     const response = await postBriefing(port, { userApiKey: "test-key" });
@@ -55,7 +81,7 @@ test("returns INVALID_REQUEST for malformed briefing data", async () => {
   }
 });
 
-test("returns MISSING_API_KEY before calling a provider", async () => {
+test("returns MISSING_API_KEY before calling a provider", { skip: SKIP_REASON }, async () => {
   const { server, port } = await listen();
   try {
     const response = await postBriefing(port, { ...baseRequest, userApiKey: " " });
@@ -66,7 +92,7 @@ test("returns MISSING_API_KEY before calling a provider", async () => {
   }
 });
 
-test("maps provider failures to PROVIDER_ERROR", async () => {
+test("maps provider failures to PROVIDER_ERROR", { skip: SKIP_REASON }, async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () => ({
     ok: false,
@@ -86,7 +112,7 @@ test("maps provider failures to PROVIDER_ERROR", async () => {
   }
 });
 
-test("gives a usage-limit message for provider quota failures", async () => {
+test("gives a usage-limit message for provider quota failures", { skip: SKIP_REASON }, async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () => ({
     ok: false,
@@ -104,7 +130,12 @@ test("gives a usage-limit message for provider quota failures", async () => {
   }
 });
 
-test("validates and persists a successful provider response", async () => {
+test("validates and persists a successful provider response", {
+  skip: SKIP_REASON,
+}, async () => {
+  const { eq } = await import("drizzle-orm");
+  const { db, briefingsTable } = await import("@workspace/db");
+
   const summary = `route test ${Date.now()}`;
   const originalFetch = globalThis.fetch;
   let sentRequestBody = "";

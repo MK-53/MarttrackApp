@@ -16,6 +16,7 @@ import { formatCurrency } from "../utils/formatting";
 import Card from "../components/Card";
 import ScreenHeader from "../components/ScreenHeader";
 import Button from "../components/Button";
+// import { BriefingChatSection } from "../components/BriefingChatSection"; // replaced by AI plan
 
 const TREND_OPTIONS = [
   { label: "Day", value: "day" },
@@ -271,6 +272,7 @@ export default function BusinessBriefingScreen({ onNavigate }) {
             ))}
           </View>
         )}
+        {/* BriefingChatSection disabled — the chat route will be replaced by the AI plan. */}
       </Card>
 
       <Button

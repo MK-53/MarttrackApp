@@ -3,6 +3,7 @@ export type StoreRole = "owner" | "seller";
 export interface StoreMember {
   id: string;
   role: StoreRole;
+  name?: string | null;
   removedAt?: string | null;
 }
 
@@ -16,6 +17,7 @@ export interface StoreAction {
 export interface StoreHost {
   submitAction(action: StoreAction): Promise<{
     ok: boolean;
+    code?: string;
     actionId?: string;
     error?: string;
     version: number;

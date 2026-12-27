@@ -13,6 +13,12 @@
       "resizeMode": "contain",
       "backgroundColor": "#10110F"
     },
+    "updates": {
+      "url": "https://u.expo.dev/bc4c4431-fc16-48f4-83c0-4130ff65042b"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.marttrack.app",
@@ -26,7 +32,10 @@
     },
     "android": {
       "package": "com.marttrack.app",
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "favicon": "./assets/images/icon.png"
@@ -53,6 +62,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "bc4c4431-fc16-48f4-83c0-4130ff65042b"
+      }
+    },
+    "owner": "mikey53"
   }
 }

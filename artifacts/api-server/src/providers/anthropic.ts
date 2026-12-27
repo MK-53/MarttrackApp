@@ -11,8 +11,9 @@ export const anthropicProvider: BriefingProvider = {
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-3-5-haiku-latest",
+        model: "claude-opus-5-5",
         max_tokens: 700,
+        thinking: { type: "adaptive" },
         messages: [{ role: "user", content: buildBriefingPrompt(analytics) }],
       }),
     });

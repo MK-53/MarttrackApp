@@ -81,6 +81,7 @@ export const createStoreHost = ({
         if (!canPerformAction(member.role, type)) {
           const result = {
             ok: false,
+            code: "FORBIDDEN",
             actionId,
             error: `Role "${member.role}" cannot perform ${type || "this action"}`,
             version,
@@ -89,10 +90,19 @@ export const createStoreHost = ({
           return result;
         }
 
-        const nextState = martTrackReducer(state, { type, payload });
+        // Who did this comes from the verified member, never from the phone's payload.
+        const actorPayload = type === "RECORD_SALE" || type === "PROCESS_RETURN"
+          ? {
+              ...(payload && typeof payload === "object" ? payload : {}),
+              actorId: member.id,
+              actorName: member.name ?? null,
+            }
+          : payload;
+        const nextState = martTrackReducer(state, { type, payload: actorPayload });
         if (nextState.lastActionError) {
           const result = {
             ok: false,
+            code: "REJECTED",
             actionId,
             error: nextState.lastActionError,
             version,
@@ -105,8 +115,10 @@ export const createStoreHost = ({
         try {
           await persist(clone(nextState), nextVersion);
         } catch (error) {
+          console.error("[StoreHost] persist failed:", error);
           return {
             ok: false,
+            code: "SAVE_FAILED",
             actionId,
             error: error instanceof Error ? error.message : "Unable to save this action",
             version,

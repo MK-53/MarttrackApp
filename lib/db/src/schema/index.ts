@@ -45,6 +45,14 @@ export const storeMembersTable = pgTable(
   ],
 );
 
+export const joinTokensTable = pgTable("join_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  storeId: text("store_id").notNull(),
+  host: text("host").notNull(),
+  port: integer("port").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+});
+
 // Export your models here. Add one export per file
 // export * from "./posts";
 //
@@ -68,3 +76,5 @@ export type Briefing = typeof briefingsTable.$inferSelect;
 export type InsertBriefing = typeof briefingsTable.$inferInsert;
 export type Store = typeof storesTable.$inferSelect;
 export type StoreMemberRecord = typeof storeMembersTable.$inferSelect;
+export type JoinToken = typeof joinTokensTable.$inferSelect;
+export type InsertJoinToken = typeof joinTokensTable.$inferInsert;

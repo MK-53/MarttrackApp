@@ -105,7 +105,16 @@ export function MartTrackProvider({ children }) {
   useEffect(() => {
     if (isLoading || !activeStore || activeStore.location === "device") return undefined;
     let cancelled = false;
-    const poll = async () => {
+    let backoff = 3000;
+    const timeoutRef = { current: null };
+
+    const schedulePoll = () => {
+      const jitter = backoff * (0.8 + Math.random() * 0.4);
+      timeoutRef.current = setTimeout(runPoll, jitter);
+    };
+
+    const runPoll = async () => {
+      let failed = false;
       try {
         const accessToken = await getStoreAccessToken(activeStore.id);
         if (!accessToken) throw new Error("This store was disconnected from this device");
@@ -119,16 +128,24 @@ export function MartTrackProvider({ children }) {
           versionRef.current = snapshot.version;
         }
         setConnectionStatus("connected");
+        backoff = 3000; // reset on success
       } catch {
+        failed = true;
         if (!cancelled && activeStoreRef.current?.id === activeStore.id) {
           setConnectionStatus("offline");
         }
+      } finally {
+        if (!cancelled) {
+          schedulePoll(); // schedule next retry at current backoff
+          if (failed) backoff = Math.min(backoff * 2, 60000); // double after scheduling
+        }
       }
     };
-    const interval = setInterval(poll, POLL_INTERVAL_MS);
+
+    schedulePoll();
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      clearTimeout(timeoutRef.current);
     };
   }, [activeStore?.id, isLoading]);
 
@@ -180,7 +197,9 @@ export function MartTrackProvider({ children }) {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Store action failed";
       reducerDispatch({ type: "SET_ACTION_ERROR", payload: message });
-      setConnectionStatus("offline");
+      // 403/409 means the host answered and said no. That is not a network failure.
+      const hostAnswered = error?.status === 403 || error?.status === 409;
+      if (!hostAnswered) setConnectionStatus("offline");
       return { ok: false, error: message };
     } finally {
       setIsDispatching(false);

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { SafeAreaView, StatusBar, ActivityIndicator, View, Text, StyleSheet } from "react-native";
+import { SafeAreaView, StatusBar, ActivityIndicator, View, Text, StyleSheet, Alert } from "react-native";
 import { COLORS } from "./src/constants/colors";
 import { MartTrackProvider, useMartTrack } from "./src/state/MartTrackContext";
 import LoginScreen from "./src/screens/LoginScreen";
@@ -57,12 +57,18 @@ function MainApp() {
       "summary", "inventory", "sell", "more", "stores", "create-store",
       "scan-store", "join-details",
     ]);
-    if (!isOwner && !sellerScreens.has(id)) return;
+    if (!isOwner && !sellerScreens.has(id)) {
+      Alert.alert("Not connected", "Connect to the store host to use this feature.");
+      return;
+    }
     if (
       activeStore?.location !== "device" &&
       !isConnected &&
       ["sell", "add"].includes(id)
-    ) return;
+    ) {
+      Alert.alert("Not connected", "Connect to the store host to use this feature.");
+      return;
+    }
     setEditItemId(id === "edit" ? params?.itemId ?? null : null);
     setNavigationParams(params);
     setScreen(id);

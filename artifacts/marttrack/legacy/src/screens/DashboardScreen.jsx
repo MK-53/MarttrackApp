@@ -3,12 +3,15 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from "react-nati
 import { COLORS } from "../constants/colors";
 import { useMartTrack, useTheme } from "../state/MartTrackContext";
 import { getSummary } from "../domain/accounting";
+import { getSellerSummary, UNATTRIBUTED } from "../domain/team";
 import Card from "../components/Card";
 
 export default function DashboardScreen({ onNavigate }) {
-  const { state, dispatch, isConnected, activeStore } = useMartTrack();
+  const { state, dispatch, isConnected, activeStore, isOwner } = useMartTrack();
   const { colors, theme } = useTheme();
   const summary = getSummary(state);
+  const teamSales = isOwner ? getSellerSummary(state.sales) : [];
+  const showTeamSales = teamSales.some(row => row.id !== UNATTRIBUTED);
   const firstName = "there";
 
   const actions = [
@@ -53,6 +56,8 @@ export default function DashboardScreen({ onNavigate }) {
       <Text style={[styles.greeting, { color: colors.textHeader }]}>Good day, {firstName}.</Text>
       <Text style={[styles.intro, { color: colors.textBody }]}>Here’s the clearest picture of your shop right now.</Text>
 
+      {isOwner ? (
+      <>
       <Card style={styles.heroCard}>
         <View style={styles.heroTop}>
           <View>
@@ -83,6 +88,24 @@ export default function DashboardScreen({ onNavigate }) {
         </Card>
       </View>
 
+      {showTeamSales && (
+        <Card style={styles.teamCard}>
+          <Text style={[styles.sectionTitle, { color: colors.textHeader }]}>Who sold what</Text>
+          {teamSales.map(row => (
+            <View key={row.id} style={styles.teamRow}>
+              <View style={styles.flex1}>
+                <Text style={[styles.teamName, { color: colors.textHeader }]}>{row.name}</Text>
+                <Text style={[styles.metricHint, { color: colors.textMuted }]}>{row.units} units · {row.sales} sales</Text>
+              </View>
+              <View style={styles.teamNumbers}>
+                <Text style={[styles.teamName, { color: colors.textHeader }]}>${row.revenue.toFixed(2)}</Text>
+                <Text style={[styles.metricHint, { color: colors.secondary }]}>profit ${row.profit.toFixed(2)}</Text>
+              </View>
+            </View>
+          ))}
+        </Card>
+      )}
+
       <Card style={styles.explainCard}>
         <View style={styles.explainIcon}><Text style={styles.explainIconText}>i</Text></View>
         <View style={styles.explainCopy}>
@@ -90,6 +113,13 @@ export default function DashboardScreen({ onNavigate }) {
           <Text style={[styles.explainText, { color: colors.textBody }]}>Profit is what remains after the cost of the items you sold. It does not include other shop expenses.</Text>
         </View>
       </Card>
+      </>
+      ) : (
+        <Card style={styles.teamCard}>
+          <Text style={[styles.sectionTitle, { color: colors.textHeader }]}>You’re selling in this store</Text>
+          <Text style={[styles.intro, { color: colors.textBody }]}>Record sales from the menu below. The owner sees the totals.</Text>
+        </Card>
+      )}
 
       <TouchableOpacity
         testID="open-business-briefing"
@@ -107,11 +137,13 @@ export default function DashboardScreen({ onNavigate }) {
         <Text style={[styles.briefingArrow, { color: colors.textBody }]}>{">"}</Text>
       </TouchableOpacity>
 
+      {isOwner && (
       <View style={styles.detailRow}>
         <View><Text style={[styles.detailLabel, { color: colors.textMuted }]}>STOCK VALUE</Text><Text style={[styles.detailValue, { color: colors.textHeader }]}>${summary.inventoryValue.toFixed(2)}</Text></View>
         <View style={styles.detailDivider} />
         <View><Text style={[styles.detailLabel, { color: colors.textMuted }]}>RETURN ON STOCK</Text><Text style={[styles.detailValue, { color: colors.primary }]}>{summary.roi.toFixed(1)}%</Text></View>
       </View>
+      )}
 
       <Text style={[styles.sectionTitle, { color: colors.textHeader }]}>What do you need to do?</Text>
       <View style={styles.menuGrid}>
@@ -182,6 +214,10 @@ const styles = StyleSheet.create({
   briefingTitle: { fontSize: 14, fontWeight: "800" },
   briefingHint: { fontSize: 11, marginTop: 3 },
   briefingArrow: { fontSize: 20, marginLeft: 8 },
+  teamCard: { padding: 16, marginBottom: 12 },
+  teamRow: { flexDirection: "row", alignItems: "center", paddingVertical: 8 },
+  teamNumbers: { alignItems: "flex-end" },
+  teamName: { fontSize: 15, fontWeight: "700" },
   detailRow: { flexDirection: "row", alignItems: "center", paddingVertical: 20, marginBottom: 5 },
   detailLabel: { fontSize: 10, letterSpacing: 0.8, fontWeight: "800", color: COLORS.textMuted, marginBottom: 5 },
   detailValue: { fontSize: 18, fontWeight: "800", color: COLORS.textHeader },

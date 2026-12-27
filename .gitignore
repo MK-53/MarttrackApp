@@ -47,6 +47,8 @@ Thumbs.db
 # Local caches
 .cache/
 .local/
+dlx/
+.kiro/
 
 # Env files
 .env
