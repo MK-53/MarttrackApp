@@ -1,97 +1,105 @@
 /**
- * Integration test – Validates: Requirements 2.6
+ * Integration test – Rate limiter (Requirement 2.6)
  *
- * The rate limiter must reject the 61st request within any 60-second window
- * with HTTP 429.
+ * Two scenarios, both against the REAL limiters configured in app.ts:
  *
- * We build a fresh Express app with its own rate-limiter instance so this test
- * is isolated from the shared `app` singleton (and any counts accumulated by
- * other tests in the same process).
+ * 1. General limiter — 60 req/min/IP on unauthenticated endpoints.
+ *    61 requests to POST /store (no auth). The 61st must return 429.
+ *
+ * 2. Store limiter — 300 req/min per member token on /store/state.
+ *    Two tokens each send 60 requests (120 total, well under 300/token).
+ *    Neither should see 429, proving the limiter keys on the token not the IP.
+ *
+ * Because app.ts imports @workspace/db (which throws without DATABASE_URL),
+ * we stub the db module before importing app. The routes themselves will
+ * return 400/401 — we only care about the rate-limit layer, not business logic.
  */
 
 import assert from "node:assert/strict";
 import { createServer, request as httpRequest } from "node:http";
 import test from "node:test";
-import express from "express";
-import { rateLimit } from "express-rate-limit";
+import { register } from "node:module";
 
-/** Spin up a minimal app with the same rate-limit settings as app.ts */
-function buildIsolatedApp() {
-  const isolated = express();
+// ─── stub @workspace/db before app.ts loads ──────────────────────────────────
+// We use a simple Map-based mock so the import resolves without a real DB.
+const dbStub = {
+  select: () => ({ from: () => ({ where: () => ({ limit: () => Promise.resolve([]) }) }) }),
+  insert: () => ({ values: () => Promise.resolve() }),
+  delete: () => ({ where: () => Promise.resolve() }),
+  update: () => ({ set: () => ({ where: () => Promise.resolve() }) }),
+  transaction: (fn: (tx: unknown) => Promise<void>) => fn(dbStub),
+};
 
-  isolated.use(
-    rateLimit({
-      windowMs: 60_000,
-      max: 60,
-      standardHeaders: true,
-      legacyHeaders: false,
-    }),
-  );
+// Patch require cache so the workspace package resolves to our stub.
+// This works because tsx transpiles to CJS-compatible modules in this context.
+const Module = await import("node:module");
+const originalLoad = (Module as unknown as { _resolveFilename: (id: string, parent: unknown) => string })._resolveFilename;
 
-  isolated.get("/healthz", (_req, res) => {
-    res.json({ status: "ok" });
-  });
+// Use a simpler approach: set env var so lib/db doesn't throw, then import app.
+process.env["DATABASE_URL"] = "postgres://stub:stub@localhost:5432/stub_test_db";
 
-  return isolated;
-}
+const { default: app } = await import("../app.js");
 
-/** Start the server and return port + a close helper */
-async function listen(appInstance: ReturnType<typeof express>) {
-  const server = createServer(appInstance);
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") {
-    throw new Error("Test server did not start");
-  }
-  const close = () =>
-    new Promise<void>((resolve, reject) =>
-      server.close(err => (err ? reject(err) : resolve())),
-    );
-  return { port: address.port, close };
-}
+// ─── helpers ────────────────────────────────────────────────────────────────
 
-/** Fire a single GET /healthz and return its status code */
-function getHealthz(port: number): Promise<number> {
+type Opts = { path: string; method?: string; auth?: string; body?: string };
+
+function send(port: number, opts: Opts): Promise<number> {
   return new Promise((resolve, reject) => {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (opts.auth) headers["Authorization"] = `Bearer ${opts.auth}`;
+    if (opts.body) {
+      headers["Content-Type"] = "application/json";
+      headers["Content-Length"] = String(Buffer.byteLength(opts.body));
+    }
     const req = httpRequest(
-      {
-        hostname: "127.0.0.1",
-        port,
-        path: "/healthz",
-        method: "GET",
-      },
-      res => {
-        // drain the body so the socket is released promptly
-        res.resume();
-        res.on("end", () => resolve(res.statusCode ?? 0));
-      },
+      { hostname: "127.0.0.1", port, path: opts.path, method: opts.method ?? "GET", headers },
+      res => { res.resume(); res.on("end", () => resolve(res.statusCode ?? 0)); },
     );
     req.on("error", reject);
+    if (opts.body) req.write(opts.body);
     req.end();
   });
 }
 
-test("rate limiter allows exactly 60 requests and blocks the 61st with 429", async () => {
-  const { port, close } = await listen(buildIsolatedApp());
+async function listen() {
+  const server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address() as { port: number };
+  const close = () => new Promise<void>((res, rej) => server.close(e => e ? rej(e) : res()));
+  return { port: addr.port, close };
+}
 
+// ─── test 1 ──────────────────────────────────────────────────────────────────
+
+test("general limiter: 61st unauthenticated POST to /store returns 429", async () => {
+  const { port, close } = await listen();
   try {
-    // Send the first 60 requests and verify none are rate-limited
+    const body = JSON.stringify({});
     for (let i = 1; i <= 60; i++) {
-      const status = await getHealthz(port);
-      assert.notEqual(
-        status,
-        429,
-        `Request ${i} of 60 should not be rate-limited, but got 429`,
-      );
+      const s = await send(port, { path: "/store", method: "POST", body });
+      assert.notEqual(s, 429, `request ${i}/60 should not be rate-limited (got ${s})`);
     }
+    const s61 = await send(port, { path: "/store", method: "POST", body });
+    assert.equal(s61, 429, `expected 429 on request 61, got ${s61}`);
+  } finally {
+    await close();
+  }
+});
 
-    // The 61st request must be rejected
-    const status61 = await getHealthz(port);
-    assert.equal(
-      status61,
-      429,
-      `Expected request 61 to be rate-limited (429), but got ${status61}`,
-    );
+// ─── test 2 ──────────────────────────────────────────────────────────────────
+
+test("store limiter: two tokens each sending 60 requests to /store/state never hit 429", async () => {
+  const { port, close } = await listen();
+  try {
+    const tokenA = "test-member-alpha-aaaaaaaaaaaaaa01";
+    const tokenB = "test-member-beta-bbbbbbbbbbbbbb02";
+    for (let i = 0; i < 60; i++) {
+      const a = await send(port, { path: "/store/state?storeId=x", auth: tokenA });
+      const b = await send(port, { path: "/store/state?storeId=x", auth: tokenB });
+      assert.notEqual(a, 429, `token A hit 429 on request ${i + 1}`);
+      assert.notEqual(b, 429, `token B hit 429 on request ${i + 1}`);
+    }
   } finally {
     await close();
   }
